@@ -1,66 +1,54 @@
 import argparse
 from pathlib import Path
 from mapillary_downloader.downloader import MapillaryDownloader
+from mapillary_downloader.utils import bbox_from_text
+
 
 def parse_args():
-    """Parse command line arguments."""
     parser = argparse.ArgumentParser(
-        description="Download Mapillary images within a bounding box"
+        description="Download Mapillary images inside a rectangle defined by two corners"
     )
+    parser.add_argument("--token", required=True, help="Mapillary API access token")
+    parser.add_argument("--username", help="Download only images by this user")
     parser.add_argument(
-        "--token",
+        "--corners",
+        nargs="+",
         required=True,
-        help="Mapillary API access token (required)"
+        metavar="LAT,LON",
+        help="Two opposite corners as copied from the map, in any order. "
+             "Example: --corners \"23.8103, 90.4125\" \"23.8203, 90.4225\"",
     )
-    parser.add_argument(
-        "--username",
-        required=False,
-        help="Username to download by specific user"
-    )
-    parser.add_argument(
-        "--bbox",
-        required=True,
-        help="Bounding box as 'min_lon,min_lat,max_lon,max_lat'"
-    )
-    parser.add_argument(
-        "--output",
-        default="./downloads",
-        help="Output directory (default: ./downloads)"
-    )
-    parser.add_argument(
-        "--limit",
-        type=int,
-        default=10000,
-        help="Maximum number of images to download"
-    )
+    parser.add_argument("--output", default="./downloads", help="Output directory")
+    parser.add_argument("--limit", type=int, default=10000, help="Max images to download")
     return parser.parse_args()
+
 
 def main():
     args = parse_args()
-    
     Path(args.output).mkdir(parents=True, exist_ok=True)
-    
-    downloader = MapillaryDownloader(args.token)
-    
+
     try:
-        if args.username:
-            print(f"Fetching images by user @{args.username} in bbox: {args.bbox}")
-            image_ids = downloader.get_images_by_user_in_bbox(username=args.username, bbox=args.bbox)
-        else:
-            print(f"Fetching images in bbox: {args.bbox}")
-            image_ids = downloader.get_images_in_bbox(args.bbox)
-        
-        if args.limit:
-            image_ids = image_ids[:args.limit]
-        
+        bbox = bbox_from_text(" ".join(args.corners))
+    except ValueError as e:
+        raise SystemExit(f"Error: {e}")
+
+    print(f"Bounding box (min_lon,min_lat,max_lon,max_lat): {bbox}")
+    downloader = MapillaryDownloader(args.token)
+
+    try:
+        print(f"Fetching images{f' by @{args.username}' if args.username else ''}...")
+        image_ids = downloader.get_images_in_bbox(
+            bbox, username=args.username, limit=args.limit
+        )
+
         print(f"Found {len(image_ids)} images. Downloading...")
-        
         for img_id in image_ids:
             downloader.download_image(img_id, output_dir=args.output)
-            
+
         print("Download completed successfully!")
     except Exception as e:
-        print(f"Error: {str(e)}")
+        print(f"Error: {e}")
+
 
 if __name__ == "__main__":
     main()
